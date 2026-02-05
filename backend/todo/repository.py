@@ -1,59 +1,210 @@
-"""Repository layer for Todo CLI Application."""
+"""Repository layer for Todo Application - Phase II with SQLModel persistence."""
 
 import json
 import os
 from datetime import datetime
-from typing import Protocol, cast
+from typing import Protocol, Optional
 from pathlib import Path
+
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import select, col
 
 from todo.models import PriorityEnum, RecurrenceEnum, Task, TaskUpdate
 
 
 class ITaskRepository(Protocol):
-    """Protocol defining the repository interface for task storage."""
+    """Protocol defining the repository interface for task storage.
 
-    def add(
+    Phase II: All methods now require user_id for multi-tenant isolation.
+    """
+
+    async def add(
         self,
+        user_id: str,
         title: str,
         description: str | None = None,
         priority: PriorityEnum = PriorityEnum.LOW,
-        tags: list[str] = None,
+        tags: list[str] | None = None,
         due_date: datetime | None = None,
         recurrence: RecurrenceEnum = RecurrenceEnum.NONE,
     ) -> Task:
-        """Create a new task and return it with assigned ID."""
+        """Create a new task for the specified user."""
         ...
 
-    def get(self, task_id: int) -> Task | None:
-        """Retrieve a task by ID, returns None if not found."""
+    async def get(self, user_id: str, task_id: int) -> Task | None:
+        """Retrieve a task by ID, only if owned by user."""
         ...
 
-    def get_all(
+    async def get_all(
         self,
+        user_id: str,
         filter_priority: PriorityEnum | None = None,
         filter_tag: str | None = None,
         filter_status: bool | None = None,
         search_query: str | None = None,
         sort_by: str | None = None,
     ) -> list[Task]:
-        """Return all tasks with optional filtering and sorting."""
+        """Return all tasks for user with optional filtering and sorting."""
         ...
 
-    def update(self, task_id: int, data: TaskUpdate) -> Task | None:
-        """Update task fields, returns updated task or None if not found."""
+    async def update(self, user_id: str, task_id: int, data: TaskUpdate) -> Task | None:
+        """Update task fields, only if owned by user."""
         ...
 
-    def delete(self, task_id: int) -> bool:
-        """Remove task by ID, returns True if deleted, False if not found."""
+    async def delete(self, user_id: str, task_id: int) -> bool:
+        """Remove task by ID, only if owned by user."""
         ...
 
-    def exists(self, task_id: int) -> bool:
-        """Check if task with ID exists."""
+    async def exists(self, user_id: str, task_id: int) -> bool:
+        """Check if task exists for user."""
         ...
+
+
+class SQLModelTaskRepository:
+    """SQLModel/PostgreSQL implementation of ITaskRepository.
+
+    All queries are filtered by user_id for multi-tenant data isolation.
+    """
+
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    async def add(
+        self,
+        user_id: str,
+        title: str,
+        description: str | None = None,
+        priority: PriorityEnum = PriorityEnum.LOW,
+        tags: list[str] | None = None,
+        due_date: datetime | None = None,
+        recurrence: RecurrenceEnum = RecurrenceEnum.NONE,
+    ) -> Task:
+        """Create a new task for the specified user."""
+        task = Task(
+            user_id=user_id,
+            title=title,
+            description=description,
+            completed=False,
+            priority=priority,
+            tags=tags or [],
+            due_date=due_date,
+            recurrence=recurrence,
+            created_at=datetime.utcnow(),
+            updated_at=datetime.utcnow(),
+        )
+        self.session.add(task)
+        await self.session.flush()
+        await self.session.refresh(task)
+        return task
+
+    async def get(self, user_id: str, task_id: int) -> Task | None:
+        """Retrieve a task by ID, only if owned by user."""
+        statement = select(Task).where(Task.id == task_id, Task.user_id == user_id)
+        result = await self.session.exec(statement)
+        return result.first()
+
+    async def get_all(
+        self,
+        user_id: str,
+        filter_priority: PriorityEnum | None = None,
+        filter_tag: str | None = None,
+        filter_status: bool | None = None,
+        search_query: str | None = None,
+        sort_by: str | None = None,
+    ) -> list[Task]:
+        """Return all tasks for user with optional filtering and sorting."""
+        # Base query filtered by user_id
+        statement = select(Task).where(Task.user_id == user_id)
+
+        # Apply filters
+        if filter_priority:
+            statement = statement.where(Task.priority == filter_priority)
+        if filter_status is not None:
+            statement = statement.where(Task.completed == filter_status)
+        if filter_tag:
+            # JSONB contains operator for tag filtering
+            statement = statement.where(Task.tags.contains([filter_tag]))
+        if search_query:
+            query = f"%{search_query.lower()}%"
+            statement = statement.where(
+                col(Task.title).ilike(query) | col(Task.description).ilike(query)
+            )
+
+        # Apply sorting
+        if sort_by == "priority":
+            # PostgreSQL CASE for priority ordering
+            statement = statement.order_by(
+                Task.priority.asc(),  # HIGH < LOW alphabetically, so use asc
+                Task.created_at.asc(),
+            )
+        elif sort_by == "due":
+            statement = statement.order_by(
+                Task.due_date.asc().nullslast(),
+                Task.created_at.asc(),
+            )
+        elif sort_by == "title":
+            statement = statement.order_by(Task.title.asc(), Task.created_at.asc())
+        else:
+            # Default sort by created_at
+            statement = statement.order_by(Task.created_at.asc())
+
+        result = await self.session.exec(statement)
+        return list(result.all())
+
+    async def update(self, user_id: str, task_id: int, data: TaskUpdate) -> Task | None:
+        """Update task fields, only if owned by user."""
+        task = await self.get(user_id, task_id)
+        if task is None:
+            return None
+
+        # Update fields if provided
+        if data.title is not None:
+            task.title = data.title
+        if data.description is not None:
+            task.description = data.description
+        if data.completed is not None:
+            task.completed = data.completed
+        if data.priority is not None:
+            task.priority = data.priority
+        if data.tags is not None:
+            task.tags = data.tags
+        if data.due_date is not None:
+            task.due_date = data.due_date
+        if data.recurrence is not None:
+            task.recurrence = data.recurrence
+
+        task.updated_at = datetime.utcnow()
+        await self.session.flush()
+        await self.session.refresh(task)
+        return task
+
+    async def delete(self, user_id: str, task_id: int) -> bool:
+        """Remove task by ID, only if owned by user."""
+        task = await self.get(user_id, task_id)
+        if task is None:
+            return False
+
+        await self.session.delete(task)
+        await self.session.flush()
+        return True
+
+    async def exists(self, user_id: str, task_id: int) -> bool:
+        """Check if task exists for user."""
+        task = await self.get(user_id, task_id)
+        return task is not None
+
+
+# =============================================================================
+# Phase I Compatibility: FileTaskRepository (preserved for CLI)
+# =============================================================================
 
 
 class FileTaskRepository:
-    """JSON file implementation of ITaskRepository with atomic writes."""
+    """JSON file implementation of ITaskRepository with atomic writes.
+
+    Preserved from Phase I for CLI backward compatibility.
+    Note: This implementation does NOT require user_id - it's single-user.
+    """
 
     def __init__(self, file_path: str = "tasks.json") -> None:
         self.file_path = Path(file_path)
@@ -71,9 +222,12 @@ class FileTaskRepository:
         try:
             with open(self.file_path, "r") as f:
                 data = json.load(f)
-                self._tasks = {
-                    int(k): Task.model_validate(v) for k, v in data.items()
-                }
+                self._tasks = {}
+                for k, v in data.items():
+                    # Handle legacy data without user_id
+                    if "user_id" not in v:
+                        v["user_id"] = "local"
+                    self._tasks[int(k)] = Task.model_validate(v)
                 if self._tasks:
                     self._next_id = max(self._tasks.keys()) + 1
                 else:
@@ -87,14 +241,12 @@ class FileTaskRepository:
         temp_path = self.file_path.with_suffix(".tmp")
         try:
             with open(temp_path, "w") as f:
-                # Use model_dump for Pydantic serialization
                 data = {
                     str(k): v.model_dump(mode="json")
                     for k, v in self._tasks.items()
                 }
-                json.dump(data, f, indent=2)
+                json.dump(data, f, indent=2, default=str)
 
-            # Atomic swap
             os.replace(temp_path, self.file_path)
         except IOError as e:
             if temp_path.exists():
@@ -106,13 +258,14 @@ class FileTaskRepository:
         title: str,
         description: str | None = None,
         priority: PriorityEnum = PriorityEnum.LOW,
-        tags: list[str] = None,
+        tags: list[str] | None = None,
         due_date: datetime | None = None,
         recurrence: RecurrenceEnum = RecurrenceEnum.NONE,
     ) -> Task:
         """Create a new task and return it with assigned ID."""
         task = Task(
             id=self._next_id,
+            user_id="local",  # Default for file-based storage
             title=title,
             description=description,
             completed=False,
@@ -157,16 +310,13 @@ class FileTaskRepository:
 
         # Sorting
         if sort_by == "priority":
-            # High (0), Medium (1), Low (2)
             priority_map = {PriorityEnum.HIGH: 0, PriorityEnum.MEDIUM: 1, PriorityEnum.LOW: 2}
             tasks.sort(key=lambda t: (priority_map[t.priority], t.created_at))
         elif sort_by == "due":
-            # Tasks without due date go to the end
             tasks.sort(key=lambda t: (t.due_date is None, t.due_date, t.created_at))
         elif sort_by == "title":
             tasks.sort(key=lambda t: (t.title.lower(), t.created_at))
         else:
-            # Default sort by created_at ascending
             tasks.sort(key=lambda t: t.created_at)
 
         return tasks
@@ -192,6 +342,7 @@ class FileTaskRepository:
         if data.recurrence is not None:
             task.recurrence = data.recurrence
 
+        task.updated_at = datetime.utcnow()
         self._save()
         return task
 
@@ -208,5 +359,5 @@ class FileTaskRepository:
         return task_id in self._tasks
 
 
-# maintain fallback name for existing CLI imports if necessary
+# Alias for backwards compatibility
 InMemoryTaskRepository = FileTaskRepository

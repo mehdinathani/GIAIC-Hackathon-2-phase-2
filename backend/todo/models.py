@@ -1,9 +1,13 @@
-"""Pydantic models for Todo CLI Application."""
+"""Models for Todo Application - Phase II with SQLModel persistence."""
 
 from datetime import datetime
 from enum import Enum
+from typing import Optional
 
 from pydantic import BaseModel, Field, field_validator
+from sqlmodel import SQLModel, Field as SQLField
+from sqlalchemy import Column
+from sqlalchemy.dialects.postgresql import JSONB
 
 
 class PriorityEnum(str, Enum):
@@ -20,6 +24,11 @@ class RecurrenceEnum(str, Enum):
     NONE = "NONE"
     DAILY = "DAILY"
     WEEKLY = "WEEKLY"
+
+
+# =============================================================================
+# DTOs (Pure Pydantic - preserved from Phase I with validation)
+# =============================================================================
 
 
 class TaskCreate(BaseModel):
@@ -84,17 +93,87 @@ class TaskUpdate(BaseModel):
         return tags
 
 
-class Task(BaseModel):
-    """Domain model representing a single todo item."""
+# =============================================================================
+# Domain Model (SQLModel - database entity)
+# =============================================================================
 
-    id: int = Field(..., ge=1)
-    title: str = Field(..., min_length=1, max_length=255)
-    description: str | None = Field(default=None, max_length=1000)
-    completed: bool = Field(default=False)
-    priority: PriorityEnum = Field(default=PriorityEnum.LOW)
-    tags: list[str] = Field(default_factory=list)
-    due_date: datetime | None = Field(default=None)
-    recurrence: RecurrenceEnum = Field(default=RecurrenceEnum.NONE)
-    created_at: datetime = Field(default_factory=datetime.now)
+
+class Task(SQLModel, table=True):
+    """Task entity with database persistence.
+
+    Evolved from Phase I Pydantic model with:
+    - user_id for multi-tenant isolation
+    - table=True for SQLAlchemy mapping
+    - updated_at for modification tracking
+    """
+
+    __tablename__ = "tasks"
+
+    id: Optional[int] = SQLField(default=None, primary_key=True)
+    user_id: str = SQLField(index=True, description="Owner's ID from JWT")
+    title: str = SQLField(min_length=1, max_length=255)
+    description: Optional[str] = SQLField(default=None, max_length=1000)
+    completed: bool = SQLField(default=False)
+    priority: PriorityEnum = SQLField(default=PriorityEnum.LOW)
+    tags: list[str] = SQLField(default_factory=list, sa_column=Column(JSONB, server_default="[]"))
+    due_date: Optional[datetime] = SQLField(default=None)
+    recurrence: RecurrenceEnum = SQLField(default=RecurrenceEnum.NONE)
+    created_at: datetime = SQLField(default_factory=datetime.utcnow)
+    updated_at: datetime = SQLField(default_factory=datetime.utcnow)
 
     model_config = {"frozen": False}
+
+
+# =============================================================================
+# Response Models (API responses)
+# =============================================================================
+
+
+class TaskResponse(BaseModel):
+    """API response model for a single task."""
+
+    id: int
+    user_id: str
+    title: str
+    description: Optional[str]
+    priority: PriorityEnum
+    completed: bool
+    tags: list[str]
+    due_date: Optional[datetime]
+    recurrence: RecurrenceEnum
+    created_at: datetime
+    updated_at: datetime
+    is_overdue: bool = False  # Computed field
+
+    model_config = {"from_attributes": True}
+
+    @classmethod
+    def from_task(cls, task: Task) -> "TaskResponse":
+        """Create response from Task entity with computed fields."""
+        is_overdue = False
+        if not task.completed and task.due_date:
+            is_overdue = task.due_date < datetime.utcnow()
+
+        return cls(
+            id=task.id,
+            user_id=task.user_id,
+            title=task.title,
+            description=task.description,
+            priority=task.priority,
+            completed=task.completed,
+            tags=task.tags,
+            due_date=task.due_date,
+            recurrence=task.recurrence,
+            created_at=task.created_at,
+            updated_at=task.updated_at,
+            is_overdue=is_overdue,
+        )
+
+
+class TaskListResponse(BaseModel):
+    """API response for task list with pagination."""
+
+    tasks: list[TaskResponse]
+    total: int
+    page: int = 1
+    per_page: int = 50
