@@ -208,3 +208,10 @@ Wait for consent; never auto-create ADRs. Group related decisions (stacks, authe
 
 ## Code Standards
 See `.specify/memory/constitution.md` for code quality, testing, performance, security, and architecture principles.
+
+## Active Technologies
+- Python 3.13 (Backend), TypeScript/Node.js 20+ (Frontend) + FastAPI, SQLModel, Pydantic V2 (Backend); Next.js 15+, Better Auth, Tailwind CSS, Lucide React (Frontend) (004-web-evolution)
+- Neon PostgreSQL (serverless, connection pooling via asyncpg) (004-web-evolution)
+
+## Recent Changes
+- 004-web-evolution: Added Python 3.13 (Backend), TypeScript/Node.js 20+ (Frontend) + FastAPI, SQLModel, Pydantic V2 (Backend); Next.js 15+, Better Auth, Tailwind CSS, Lucide React (Frontend)

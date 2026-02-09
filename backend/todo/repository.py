@@ -2,7 +2,7 @@
 
 import json
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Protocol, Optional
 from pathlib import Path
 
@@ -89,8 +89,8 @@ class SQLModelTaskRepository:
             tags=tags or [],
             due_date=due_date,
             recurrence=recurrence,
-            created_at=datetime.utcnow(),
-            updated_at=datetime.utcnow(),
+            created_at=datetime.now(timezone.utc),
+            updated_at=datetime.now(timezone.utc),
         )
         self.session.add(task)
         await self.session.flush()
@@ -173,7 +173,7 @@ class SQLModelTaskRepository:
         if data.recurrence is not None:
             task.recurrence = data.recurrence
 
-        task.updated_at = datetime.utcnow()
+        task.updated_at = datetime.now(timezone.utc)
         await self.session.flush()
         await self.session.refresh(task)
         return task
@@ -342,7 +342,7 @@ class FileTaskRepository:
         if data.recurrence is not None:
             task.recurrence = data.recurrence
 
-        task.updated_at = datetime.utcnow()
+        task.updated_at = datetime.now(timezone.utc)
         self._save()
         return task
 

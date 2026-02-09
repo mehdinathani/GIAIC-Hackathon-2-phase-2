@@ -1,6 +1,6 @@
 """Models for Todo Application - Phase II with SQLModel persistence."""
 
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Optional
 
@@ -152,7 +152,7 @@ class TaskResponse(BaseModel):
         """Create response from Task entity with computed fields."""
         is_overdue = False
         if not task.completed and task.due_date:
-            is_overdue = task.due_date < datetime.utcnow()
+            is_overdue = task.due_date < datetime.now(timezone.utc)
 
         return cls(
             id=task.id,

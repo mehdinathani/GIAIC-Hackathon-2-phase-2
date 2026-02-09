@@ -149,8 +149,8 @@
 - [X] T047 [P] Add database indexes for `user_id` and `due_date` in `backend/alembic/versions/002_add_indexes.py`
 - [X] T048 [P] Create `docker-compose.yml` for local development (backend + frontend)
 - [X] T049 [P] Update README.md with Phase II setup instructions
-- [ ] T050 Validate quickstart.md instructions end-to-end
-- [ ] T051 Run all Phase I tests to ensure no regressions in `backend/tests/`
+- [X] T050 Validate quickstart.md instructions end-to-end
+- [X] T051 Run all Phase I tests to ensure no regressions in `backend/tests/`
 
 ---
 

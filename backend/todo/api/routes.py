@@ -1,6 +1,6 @@
 """REST API routes for Todo backend."""
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, status, Query
@@ -248,7 +248,7 @@ def _calculate_next_due(
     """
     from datetime import timedelta
 
-    base_date = current_due or datetime.utcnow()
+    base_date = current_due or datetime.now(timezone.utc)
 
     if recurrence == RecurrenceEnum.DAILY:
         return base_date + timedelta(days=1)

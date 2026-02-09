@@ -2,8 +2,8 @@
 
 import os
 import pytest
-from datetime import datetime, timedelta
-from unittest.mock import patch
+from datetime import datetime, timedelta, timezone
+from unittest.mock import patch, AsyncMock, MagicMock
 
 import jwt
 from httpx import AsyncClient, ASGITransport
@@ -26,8 +26,8 @@ def create_test_jwt(user_id: str = "test-user-123") -> str:
     payload = {
         "sub": user_id,
         "email": f"{user_id}@test.com",
-        "iat": datetime.utcnow(),
-        "exp": datetime.utcnow() + timedelta(hours=1),
+        "iat": datetime.now(timezone.utc),
+        "exp": datetime.now(timezone.utc) + timedelta(hours=1),
     }
     return jwt.encode(payload, os.environ["BETTER_AUTH_SECRET"], algorithm="HS256")
 
@@ -42,7 +42,7 @@ def auth_headers():
 @pytest.fixture
 def mock_tasks():
     """Sample tasks for testing."""
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     return [
         Task(
             id=1,
@@ -130,8 +130,8 @@ async def test_expired_token_rejected():
     # Create an expired token
     payload = {
         "sub": "test-user",
-        "iat": datetime.utcnow() - timedelta(hours=2),
-        "exp": datetime.utcnow() - timedelta(hours=1),
+        "iat": datetime.now(timezone.utc) - timedelta(hours=2),
+        "exp": datetime.now(timezone.utc) - timedelta(hours=1),
     }
     expired_token = jwt.encode(
         payload,
@@ -166,8 +166,8 @@ async def test_list_tasks_returns_empty_list(auth_headers):
     # Mock the repository
     with patch("todo.api.deps.get_session") as mock_session:
         # Create a mock that returns empty list
-        mock_repo = pytest.MockType()
-        mock_repo.get_all = pytest.AsyncMock(return_value=[])
+        mock_repo = MagicMock()
+        mock_repo.get_all = AsyncMock(return_value=[])
 
         with patch("todo.api.deps.get_repository", return_value=mock_repo):
             async with AsyncClient(
@@ -227,7 +227,7 @@ async def test_get_nonexistent_task_returns_404(auth_headers):
     with patch("todo.api.deps.get_session"):
         with patch("todo.api.routes.TaskRepository") as MockRepo:
             mock_repo_instance = MockRepo.return_value
-            mock_repo_instance.get = pytest.AsyncMock(return_value=None)
+            mock_repo_instance.get = AsyncMock(return_value=None)
 
             async with AsyncClient(
                 transport=ASGITransport(app=app),
