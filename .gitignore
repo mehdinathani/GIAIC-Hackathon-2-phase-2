@@ -47,3 +47,20 @@ Thumbs.db
 tasks.json
 *.tmp
 *.log
+
+# Node.js / Frontend
+node_modules/
+.next/
+out/
+.turbo/
+*.tsbuildinfo
+next-env.d.ts
+
+# Frontend specific
+frontend/.env.local
+frontend/.env.*.local
+frontend/auth.db
+
+# Backend specific
+backend/.env
+alembic/versions/__pycache__/
