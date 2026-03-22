@@ -12,8 +12,11 @@ from todo.db.session import get_session
 from todo.repository import SQLModelTaskRepository
 
 # JWT Configuration
-JWT_SECRET = os.getenv("BETTER_AUTH_SECRET", "")
 JWT_ALGORITHM = "HS256"
+
+
+def _get_jwt_secret() -> str:
+    return os.getenv("BETTER_AUTH_SECRET", "")
 
 # Security scheme for Swagger UI
 security = HTTPBearer(auto_error=False)
@@ -37,7 +40,8 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    if not JWT_SECRET:
+    secret = _get_jwt_secret()
+    if not secret:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Server misconfiguration: BETTER_AUTH_SECRET not set",
@@ -46,7 +50,7 @@ async def get_current_user(
     try:
         payload = jwt.decode(
             credentials.credentials,
-            JWT_SECRET,
+            secret,
             algorithms=[JWT_ALGORITHM],
         )
         user_id = payload.get("sub")

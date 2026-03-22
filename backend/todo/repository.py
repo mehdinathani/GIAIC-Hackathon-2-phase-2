@@ -100,8 +100,9 @@ class SQLModelTaskRepository:
     async def get(self, user_id: str, task_id: int) -> Task | None:
         """Retrieve a task by ID, only if owned by user."""
         statement = select(Task).where(Task.id == task_id, Task.user_id == user_id)
-        result = await self.session.exec(statement)
-        return result.first()
+        result = await self.session.execute(statement)
+        row = result.first()
+        return row[0] if row else None
 
     async def get_all(
         self,
@@ -122,8 +123,8 @@ class SQLModelTaskRepository:
         if filter_status is not None:
             statement = statement.where(Task.completed == filter_status)
         if filter_tag:
-            # JSONB contains operator for tag filtering
-            statement = statement.where(Task.tags.contains([filter_tag]))
+            # Use LIKE on JSON column for cross-database compatibility
+            statement = statement.where(Task.tags.cast(str).contains(filter_tag))
         if search_query:
             query = f"%{search_query.lower()}%"
             statement = statement.where(
@@ -139,7 +140,7 @@ class SQLModelTaskRepository:
             )
         elif sort_by == "due":
             statement = statement.order_by(
-                Task.due_date.asc().nullslast(),
+                Task.due_date.asc().nulls_last(),
                 Task.created_at.asc(),
             )
         elif sort_by == "title":
@@ -148,8 +149,8 @@ class SQLModelTaskRepository:
             # Default sort by created_at
             statement = statement.order_by(Task.created_at.asc())
 
-        result = await self.session.exec(statement)
-        return list(result.all())
+        result = await self.session.execute(statement)
+        return [row[0] for row in result.all()]
 
     async def update(self, user_id: str, task_id: int, data: TaskUpdate) -> Task | None:
         """Update task fields, only if owned by user."""

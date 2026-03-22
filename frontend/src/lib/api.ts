@@ -5,9 +5,8 @@
  * automatically attaching JWT tokens from Better Auth.
  */
 
-import { getSession } from "./auth-client";
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+// API requests go through Next.js rewrite proxy (same-origin, no CORS needed)
+const API_URL = "";
 
 export class ApiError extends Error {
   constructor(
@@ -20,15 +19,28 @@ export class ApiError extends Error {
 }
 
 /**
+ * Fetch a JWT from the /api/token endpoint (server-side signed).
+ */
+async function getBackendToken(): Promise<string | undefined> {
+  try {
+    const res = await fetch("/api/token", { credentials: "include" });
+    if (!res.ok) return undefined;
+    const data = await res.json();
+    return data.token;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Make an authenticated API request.
  */
 export async function apiClient<T>(
   endpoint: string,
   options: RequestInit = {},
 ): Promise<T> {
-  // Get current session for JWT token
-  const session = await getSession();
-  const token = session?.session?.token;
+  // Get a JWT signed for the backend from our token endpoint
+  const token = await getBackendToken();
 
   const response = await fetch(`${API_URL}${endpoint}`, {
     ...options,

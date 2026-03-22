@@ -10,7 +10,7 @@ async_session = async_sessionmaker(
     class_=AsyncSession,
     expire_on_commit=False,
     autoflush=False,
-) if engine else None
+)
 
 
 async def get_session() -> AsyncGenerator[AsyncSession, None]:
@@ -21,9 +21,6 @@ async def get_session() -> AsyncGenerator[AsyncSession, None]:
         async def list_tasks(session: AsyncSession = Depends(get_session)):
             ...
     """
-    if async_session is None:
-        raise RuntimeError("Database not configured. Set DATABASE_URL environment variable.")
-
     async with async_session() as session:
         try:
             yield session

@@ -37,9 +37,10 @@ export function useTasks(initialFilters: TaskFilters = {}): UseTasksResult {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filters, setFiltersState] = useState<TaskFilters>(initialFilters);
+  const [hasLoaded, setHasLoaded] = useState(false);
 
   const loadTasks = useCallback(async () => {
-    setLoading(true);
+    if (!hasLoaded) setLoading(true);
     setError(null);
 
     try {
@@ -54,8 +55,9 @@ export function useTasks(initialFilters: TaskFilters = {}): UseTasksResult {
       console.error("Failed to load tasks:", err);
     } finally {
       setLoading(false);
+      setHasLoaded(true);
     }
-  }, [filters]);
+  }, [filters, hasLoaded]);
 
   // Load tasks on mount and when filters change
   useEffect(() => {

@@ -163,60 +163,78 @@ async def test_list_tasks_returns_empty_list(auth_headers):
     """Test listing tasks returns empty list when no tasks exist."""
     app = create_app()
 
-    # Mock the repository
-    with patch("todo.api.deps.get_session") as mock_session:
-        # Create a mock that returns empty list
-        mock_repo = MagicMock()
-        mock_repo.get_all = AsyncMock(return_value=[])
+    mock_repo = MagicMock()
+    mock_repo.get_all = AsyncMock(return_value=[])
 
-        with patch("todo.api.deps.get_repository", return_value=mock_repo):
-            async with AsyncClient(
-                transport=ASGITransport(app=app),
-                base_url="http://test"
-            ) as client:
-                response = await client.get("/api/v1/tasks", headers=auth_headers)
+    from todo.api.deps import get_repository
+    app.dependency_overrides[get_repository] = lambda: mock_repo
 
-    # Note: This test may fail due to database dependency
-    # In a real test environment, use a test database or more complete mocking
-    # For now, just verify the endpoint structure works
-    assert response.status_code in [200, 500]  # 500 if DB not configured
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test"
+        ) as client:
+            response = await client.get("/api/v1/tasks", headers=auth_headers)
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["tasks"] == []
+        assert data["total"] == 0
+    finally:
+        app.dependency_overrides.clear()
 
 
 @pytest.mark.asyncio
 async def test_create_task_validates_title(auth_headers):
     """Test that task creation validates title field."""
     app = create_app()
-    async with AsyncClient(
-        transport=ASGITransport(app=app),
-        base_url="http://test"
-    ) as client:
-        response = await client.post(
-            "/api/v1/tasks",
-            headers=auth_headers,
-            json={"title": ""},  # Empty title should fail
-        )
 
-    assert response.status_code == 422  # Validation error
+    mock_repo = MagicMock()
+    from todo.api.deps import get_repository
+    app.dependency_overrides[get_repository] = lambda: mock_repo
+
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test"
+        ) as client:
+            response = await client.post(
+                "/api/v1/tasks",
+                headers=auth_headers,
+                json={"title": ""},  # Empty title should fail
+            )
+
+        assert response.status_code == 422  # Validation error
+    finally:
+        app.dependency_overrides.clear()
 
 
 @pytest.mark.asyncio
 async def test_create_task_validates_tags(auth_headers):
     """Test that task creation validates tag format."""
     app = create_app()
-    async with AsyncClient(
-        transport=ASGITransport(app=app),
-        base_url="http://test"
-    ) as client:
-        response = await client.post(
-            "/api/v1/tasks",
-            headers=auth_headers,
-            json={
-                "title": "Test Task",
-                "tags": ["invalid-tag"],  # Missing # prefix
-            },
-        )
 
-    assert response.status_code == 422  # Validation error
+    mock_repo = MagicMock()
+    from todo.api.deps import get_repository
+    app.dependency_overrides[get_repository] = lambda: mock_repo
+
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test"
+        ) as client:
+            response = await client.post(
+                "/api/v1/tasks",
+                headers=auth_headers,
+                json={
+                    "title": "Test Task",
+                    "tags": ["invalid-tag"],  # Missing # prefix
+                },
+            )
+
+        assert response.status_code == 422  # Validation error
+    finally:
+        app.dependency_overrides.clear()
 
 
 @pytest.mark.asyncio
@@ -224,22 +242,25 @@ async def test_get_nonexistent_task_returns_404(auth_headers):
     """Test getting a non-existent task returns 404."""
     app = create_app()
 
-    with patch("todo.api.deps.get_session"):
-        with patch("todo.api.routes.TaskRepository") as MockRepo:
-            mock_repo_instance = MockRepo.return_value
-            mock_repo_instance.get = AsyncMock(return_value=None)
+    mock_repo = MagicMock()
+    mock_repo.get = AsyncMock(return_value=None)
 
-            async with AsyncClient(
-                transport=ASGITransport(app=app),
-                base_url="http://test"
-            ) as client:
-                response = await client.get(
-                    "/api/v1/tasks/99999",
-                    headers=auth_headers,
-                )
+    from todo.api.deps import get_repository
+    app.dependency_overrides[get_repository] = lambda: mock_repo
 
-    # May return 404 or 500 depending on DB setup
-    assert response.status_code in [404, 500]
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test"
+        ) as client:
+            response = await client.get(
+                "/api/v1/tasks/99999",
+                headers=auth_headers,
+            )
+
+        assert response.status_code == 404
+    finally:
+        app.dependency_overrides.clear()
 
 
 # =============================================================================
@@ -251,40 +272,56 @@ async def test_get_nonexistent_task_returns_404(auth_headers):
 async def test_invalid_priority_rejected(auth_headers):
     """Test that invalid priority values are rejected."""
     app = create_app()
-    async with AsyncClient(
-        transport=ASGITransport(app=app),
-        base_url="http://test"
-    ) as client:
-        response = await client.post(
-            "/api/v1/tasks",
-            headers=auth_headers,
-            json={
-                "title": "Test Task",
-                "priority": "INVALID",
-            },
-        )
 
-    assert response.status_code == 422
+    mock_repo = MagicMock()
+    from todo.api.deps import get_repository
+    app.dependency_overrides[get_repository] = lambda: mock_repo
+
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test"
+        ) as client:
+            response = await client.post(
+                "/api/v1/tasks",
+                headers=auth_headers,
+                json={
+                    "title": "Test Task",
+                    "priority": "INVALID",
+                },
+            )
+
+        assert response.status_code == 422
+    finally:
+        app.dependency_overrides.clear()
 
 
 @pytest.mark.asyncio
 async def test_invalid_recurrence_rejected(auth_headers):
     """Test that invalid recurrence values are rejected."""
     app = create_app()
-    async with AsyncClient(
-        transport=ASGITransport(app=app),
-        base_url="http://test"
-    ) as client:
-        response = await client.post(
-            "/api/v1/tasks",
-            headers=auth_headers,
-            json={
-                "title": "Test Task",
-                "recurrence": "MONTHLY",  # Not supported
-            },
-        )
 
-    assert response.status_code == 422
+    mock_repo = MagicMock()
+    from todo.api.deps import get_repository
+    app.dependency_overrides[get_repository] = lambda: mock_repo
+
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test"
+        ) as client:
+            response = await client.post(
+                "/api/v1/tasks",
+                headers=auth_headers,
+                json={
+                    "title": "Test Task",
+                    "recurrence": "MONTHLY",  # Not supported
+                },
+            )
+
+        assert response.status_code == 422
+    finally:
+        app.dependency_overrides.clear()
 
 
 # =============================================================================
@@ -296,31 +333,47 @@ async def test_invalid_recurrence_rejected(auth_headers):
 async def test_pagination_parameters(auth_headers):
     """Test that pagination parameters are validated."""
     app = create_app()
-    async with AsyncClient(
-        transport=ASGITransport(app=app),
-        base_url="http://test"
-    ) as client:
-        # Test invalid page number
-        response = await client.get(
-            "/api/v1/tasks?page=0",  # Must be >= 1
-            headers=auth_headers,
-        )
 
-    assert response.status_code == 422
+    mock_repo = MagicMock()
+    from todo.api.deps import get_repository
+    app.dependency_overrides[get_repository] = lambda: mock_repo
+
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test"
+        ) as client:
+            # Test invalid page number
+            response = await client.get(
+                "/api/v1/tasks?page=0",  # Must be >= 1
+                headers=auth_headers,
+            )
+
+        assert response.status_code == 422
+    finally:
+        app.dependency_overrides.clear()
 
 
 @pytest.mark.asyncio
 async def test_per_page_limit(auth_headers):
     """Test that per_page has a maximum limit."""
     app = create_app()
-    async with AsyncClient(
-        transport=ASGITransport(app=app),
-        base_url="http://test"
-    ) as client:
-        # Test exceeding max per_page
-        response = await client.get(
-            "/api/v1/tasks?per_page=200",  # Max is 100
-            headers=auth_headers,
-        )
 
-    assert response.status_code == 422
+    mock_repo = MagicMock()
+    from todo.api.deps import get_repository
+    app.dependency_overrides[get_repository] = lambda: mock_repo
+
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test"
+        ) as client:
+            # Test exceeding max per_page
+            response = await client.get(
+                "/api/v1/tasks?per_page=200",  # Max is 100
+                headers=auth_headers,
+            )
+
+        assert response.status_code == 422
+    finally:
+        app.dependency_overrides.clear()

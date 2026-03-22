@@ -59,6 +59,7 @@ next-env.d.ts
 # Frontend specific
 frontend/.env.local
 frontend/.env.*.local
+frontend/auth.db
 
 # Backend specific
 backend/.env

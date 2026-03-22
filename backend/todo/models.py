@@ -6,8 +6,7 @@ from typing import Optional
 
 from pydantic import BaseModel, Field, field_validator
 from sqlmodel import SQLModel, Field as SQLField
-from sqlalchemy import Column
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import Column, JSON
 
 
 class PriorityEnum(str, Enum):
@@ -115,7 +114,7 @@ class Task(SQLModel, table=True):
     description: Optional[str] = SQLField(default=None, max_length=1000)
     completed: bool = SQLField(default=False)
     priority: PriorityEnum = SQLField(default=PriorityEnum.LOW)
-    tags: list[str] = SQLField(default_factory=list, sa_column=Column(JSONB, server_default="[]"))
+    tags: list[str] = SQLField(default_factory=list, sa_column=Column(JSON, default=[]))
     due_date: Optional[datetime] = SQLField(default=None)
     recurrence: RecurrenceEnum = SQLField(default=RecurrenceEnum.NONE)
     created_at: datetime = SQLField(default_factory=datetime.utcnow)
@@ -152,7 +151,8 @@ class TaskResponse(BaseModel):
         """Create response from Task entity with computed fields."""
         is_overdue = False
         if not task.completed and task.due_date:
-            is_overdue = task.due_date < datetime.now(timezone.utc)
+            due = task.due_date if task.due_date.tzinfo else task.due_date.replace(tzinfo=timezone.utc)
+            is_overdue = due < datetime.now(timezone.utc)
 
         return cls(
             id=task.id,

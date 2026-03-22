@@ -5,10 +5,17 @@
  */
 
 import { betterAuth } from "better-auth";
+import Database from "better-sqlite3";
 
 export const auth = betterAuth({
+  // Database for storing users and sessions
+  database: new Database("./auth.db"),
+
   // Secret for signing JWTs - must match backend BETTER_AUTH_SECRET
-  secret: process.env.BETTER_AUTH_SECRET!,
+  secret: process.env.BETTER_AUTH_SECRET || "development-secret-at-least-32-characters-long",
+
+  // Base URL
+  baseURL: process.env.BETTER_AUTH_URL || "http://localhost:3000",
 
   // Session configuration
   session: {
